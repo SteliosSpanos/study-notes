@@ -57,6 +57,16 @@ spec:
           image: nginx:latest   # container image
 ```
 
+> **Extra tip:** apply and manage YAML files with:
+> ```bash
+> kubectl apply -f nginx-deployment.yaml     # create or update from a file
+> kubectl apply -f manifests/                # every manifest in a folder
+> kubectl apply -f <url>                     # from a URL (read it first)
+> kubectl diff -f nginx-deployment.yaml      # preview changes
+> kubectl get -f nginx-deployment.yaml       # check what the file created
+> kubectl delete -f nginx-deployment.yaml    # remove what the file defines
+> ```
+
 ## Useful Commands
 ```bash
 kubectl get all                  # view all resources

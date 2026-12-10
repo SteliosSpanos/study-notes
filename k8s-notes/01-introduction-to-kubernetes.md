@@ -54,3 +54,4 @@ Developer → Container (Docker image) → Kubernetes → Pods → Services → 
 > kubectl get nodes
 > k3d cluster delete demo
 > ```
+> All k3d commands: [Section 16: k3d Reference](16-k3d-reference.md).

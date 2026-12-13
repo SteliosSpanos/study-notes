@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: ConfigMap 
-metadata:
-  name: app-config 
-data:
-  APP_ENV: "production"
-  APP_PORT: "8001"
-  LOG_LEVEL: "debug"

@@ -42,7 +42,7 @@ apiVersion: v1
 kind: Secret 
 metadata:
   name: backend-secret 
-  type: Opaque # Generic arbitrary key-value secret type
+type: Opaque # Generic arbitrary key-value secret type
 stringData:
   # Plain text input that Kubernetes base64-encodes on apply (else use 'data:' with already encoded values)
   API_TOKEN: "local-dev-token-change-me"

@@ -1,3 +1,33 @@
+# How everything connects:
+# 1. ConfigMap ("backend-config") & Secret ("backend-secret"):
+#   - Provide APP_PORT, GREETING (config), and API_TOKEN (Opaque secret).
+#   - Injected into the "backend" container via envFrom (configMapRef / secretRef).
+#   - Note: The Python script must read os.environ to actually use them.
+#
+# 2. PersistentVolume ("backend-pv") <-> PersistentVolumeClaim ("backend-pvc"):
+#   - PV offers 1Gi with volumeMode: Filesystem, accessModes: [ReadWriteOnce],
+#     persistentVolumeReclaimPolicy: Retain, storageClassName: manual, and
+#     hostPath: /mnt/k3d-backend-data (DirectoryOrCreate).
+#   - PVC requests 1Gi with ReadWriteOnce and storageClassName: manual, binding
+#     to backend-pv. (Changing PVC fields like size > 1Gi or a dynamic
+#     storageClassName can leave it Pending or trigger a dynamically created PV.)
+#   - Note: A single node-local hostPath / ReadWriteOnce volume is safest with
+#     replicas: 1 in local learning; add volumes + volumeMounts on the Pod
+#     template to mount the PVC into the container.
+#
+# 3. Deployment ("backend-app") -> Pods (label app: backend):
+#   - Manages desired Pod replicas matching selector.matchLabels (app: backend).
+#   - Each Pod gets its own network namespace; Python binds 0.0.0.0:8001.
+#   - containerPort: 8001 documents the listening port (it does not dynamically
+#     read APP_PORT or expose external ports on its own).
+#
+# 4. Service ("backend", type: ClusterIP) -> Pods (label app: backend):
+#   - Exposes internal ClusterIP port 80 (DNS name: "backend") and forwards
+#     traffic to container targetPort: 8001 on matching ready Pods.
+#   - ClusterIP is internal to the cluster: use `kubectl port-forward` for
+#     temporary Debian host access (and Ctrl+C or pkill to stop it), or
+#     map ports / use Ingress for cluster-level external access.
+
 apiVersion: v1
 kind: ConfigMap 
 metadata:

@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ConfigMap 
+metadata:
+  name: backend-config 
+data:
+  # Values stored as strings in ConfigMap data
+  APP_PORT: "8001"
+  GREETING: "Hello from backend on port 8001" 
+
+---
+apiVersion: v1
+kind: Secret 
+metadata:
+  name: backend-secret 
+  type: Opaque # Generic arbitrary key-value secret type
+stringData:
+  # Plain text input that Kubernetes base64-encodes on apply (else use 'data:' with already encoded values)
+  API_TOKEN: "local-dev-token-change-me"
+
+---
+apiVersion: v1
+kind: PersistentVolume # Cluster-level storage resource backed by actual storage
+metadata:
+  name: backend-pv 
+spec:
+  capacity:
+    storage: 1Gi # Total storage capacity offered by this PV 
+  volumeMode: Filesystem # Exposed as a mounted filesystem rather than a raw block device
+  accessModes:
+    - ReadWriteOnce # Read-Write by a single node
+  persistentVolumeReclaimPolicy: Retain # Keeps the PV and underlying data when its PVC is deleted
+  storageClassName: manual # Matches PVCs (no dynamic provisioner)
+  hostPath:
+    path: "/mnt/k3d-backend-data"
+    type: DirectoryOrCreate # Create the directory on the node if it does not already exist
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim 
+metadata:
+  name: backend-pvc 
+spec:
+  accessModes:
+    - ReadWriteOnce # Must match a compatible access mode on the PV
+  storageClassName: manual # Must match backend-pv's storageClassName to bind
+  resources:
+    requests:
+      storage: 1Gi # Amount of storage requested (must be <= PV capacity)
+
+---
+apiVersion: apps/v1
+kind: Deployment 
+metadata:
+  name: backend-app
+spec:
+  replicas: 2 # Desired number of Pod copies running at once
+  selector:
+    matchLabels:
+      app: backend # Deployment only manages Pods carrying the label 'app: backend'
+  template:
+    metadata:
+      labels:
+        app: backend # Pod label must match spec.selector.matchLabels and Service selector
+    spec:
+      containers:
+        - name: backend 
+          image: python:3.12-slim
+          command: # Overrides the image's default ENTRYPOINT
+            - python3
+            - -c 
+            - |
+              import http.server, socketserver, os
+
+              port = int(os.environ.get("APP_PORT", 8001))
+              greeting = os.environ.get("GREETING", "Hello from backend")
+              token  = os.environ.get("API_TOKEN", "")
+              if not greeting.endswith("\n"):
+                greeting += "\n"
+
+              class Handler(http.server.SimpleHTTPRequestHandler):
+                def do_GET(self):
+                  if token and self.headers.get("X-Api-Token") != token:
+                    self.send_response(401)
+                    self.end_headers()
+                    self.wfile.write(b"Unauthorized\n")
+                    return
+                  self.send_response(200)
+                  self.end_headers()
+                  self.wfile.write(greeting.encode())
+
+              with socketserver.TCPServer(("0.0.0.0", port), Handler) as httpd:
+                httpd.serve_forever()
+          ports:
+            - containerPort: 8001 # Informational/metadata port the container listens on (8001/TCP)
+          envFrom:
+            - configMapRef:
+                name: backend-config # Injects all keys from ConfigMap
+            - secretRef:
+                name: backend-secret # Injects all keys from Secret
+
+
+---
+apiVersion: v1 
+kind: Service # Exposes a set of Pods behind a stable virtual IP and internal DNS name
+metadata:
+  name: backend 
+spec:
+  type: ClusterIP # Internal-only cluster IP
+  selector:
+    app: backend # Routes traffic to ready Pods with label 'app: backend'
+  ports:
+    - port: 80 # Port exposed on the Service's ClusterIP (client connects here)
+      targetPort: 8001 # Port forwarded to on the target Pod's container
+

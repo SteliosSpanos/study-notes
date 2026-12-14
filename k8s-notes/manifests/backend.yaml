@@ -1,33 +1,71 @@
-# How everything connects:
-# 1. ConfigMap ("backend-config") & Secret ("backend-secret"):
-#   - Provide APP_PORT, GREETING (config), and API_TOKEN (Opaque secret).
-#   - Injected into the "backend" container via envFrom (configMapRef / secretRef).
-#   - Note: The Python script must read os.environ to actually use them.
+# HOW EVERYTHING CONNECTS:
+# 1. Namespace scoping & resource management:
+#    - LimitRange ("backend-limits") and ResourceQuota ("backend-quota") are
+#      pinned to namespace: lab so resource defaults, min/max bounds, and
+#      total namespace quotas apply ONLY inside "lab".
+#    - Other namespaced objects below omit metadata.namespace so you can deploy
+#      them into "default" (or another namespace) via `kubectl apply -n default`
+#      while keeping resource limits/quotas scoped to "lab".
 #
-# 2. PersistentVolume ("backend-pv") <-> PersistentVolumeClaim ("backend-pvc"):
-#   - PV offers 1Gi with volumeMode: Filesystem, accessModes: [ReadWriteOnce],
-#     persistentVolumeReclaimPolicy: Retain, storageClassName: manual, and
-#     hostPath: /mnt/k3d-backend-data (DirectoryOrCreate).
-#   - PVC requests 1Gi with ReadWriteOnce and storageClassName: manual, binding
-#     to backend-pv. (Changing PVC fields like size > 1Gi or a dynamic
-#     storageClassName can leave it Pending or trigger a dynamically created PV.)
-#   - Note: A single node-local hostPath / ReadWriteOnce volume is safest with
-#     replicas: 1 in local learning; add volumes + volumeMounts on the Pod
-#     template to mount the PVC into the container.
+# 2. ConfigMap ("backend-config") & Secret ("backend-secret"):
+#    - Provide APP_PORT, GREETING (config), and API_TOKEN (Opaque secret).
+#    - Injected into the "backend" container via envFrom (configMapRef / secretRef).
+#    - The Python script reads os.environ for APP_PORT, GREETING, and API_TOKEN.
 #
-# 3. Deployment ("backend-app") -> Pods (label app: backend):
-#   - Manages desired Pod replicas matching selector.matchLabels (app: backend).
-#   - Each Pod gets its own network namespace; Python binds 0.0.0.0:8001.
-#   - containerPort: 8001 documents the listening port (it does not dynamically
-#     read APP_PORT or expose external ports on its own).
+# 3. PersistentVolume ("backend-pv") <-> PersistentVolumeClaim ("backend-pvc"):
+#    - PV is cluster-wide (1Gi, volumeMode: Filesystem, ReadWriteOnce, Retain,
+#      storageClassName: manual, hostPath: /mnt/k3d-backend-data).
+#    - PVC requests 1Gi with ReadWriteOnce and storageClassName: manual; a PV
+#      binds to at most one PVC at a time. (Add volumes + volumeMounts on the
+#      Pod template to mount the PVC into the container.)
 #
-# 4. Service ("backend", type: ClusterIP) -> Pods (label app: backend):
-#   - Exposes internal ClusterIP port 80 (DNS name: "backend") and forwards
-#     traffic to container targetPort: 8001 on matching ready Pods.
-#   - ClusterIP is internal to the cluster: use `kubectl port-forward` for
-#     temporary Debian host access (and Ctrl+C or pkill to stop it), or
-#     map ports / use Ingress for cluster-level external access.
+# 4. Deployment ("backend-app") -> Pods (label app: backend):
+#    - Manages desired Pod replicas matching selector.matchLabels (app: backend).
+#    - Python binds 0.0.0.0:APP_PORT (8001 by default); containerPort: 8001
+#      documents the port and should match APP_PORT and Service targetPort.
+#
+# 5. Service ("backend", type: ClusterIP) -> Pods (label app: backend):
+#    - Exposes internal ClusterIP port 80 (DNS name: "backend") and forwards
+#      traffic to container targetPort: 8001 on ready Pods with app: backend.
+#    - Use `kubectl port-forward` for temporary local host access, or Ingress /
+#      node port mappings for external access.
 
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: backend-limits
+  namespace: lab # Scoped strictly to 'lab', it doesn't affect 'default' 
+spec:
+  limits:
+    - type: Container # Applies rules to individual containers
+      default:
+        cpu: "200m"
+        memory: "256Mi"
+      defaultRequest:
+        cpu: "50m"
+        memory: "128Mi"
+      min:
+        cpu: "10m"
+        memory: "32Mi"
+      max:
+        cpu: "500m"
+        memory: "512Mi"
+
+---
+apiVersion: v1
+kind: ResourceQuota # Caps total resource usage and object counts inside a namespace
+metadata:
+  name: backend-quota
+  namespace: lab # Scoped strictly to 'lab'
+spec:
+  hard:
+    requests.cpu: "500m"
+    requests.memory: "512Mi"
+    limits.cpu: "1"
+    limits.memory: "1Gi"
+    pods: "6" # Max total Pods allowed in 'lab'
+    
+---    
 apiVersion: v1
 kind: ConfigMap 
 metadata:
@@ -48,6 +86,7 @@ stringData:
   API_TOKEN: "local-dev-token-change-me"
 
 ---
+# PersistentVolume is cluster-wide (not namespaced)
 apiVersion: v1
 kind: PersistentVolume # Cluster-level storage resource backed by actual storage
 metadata:

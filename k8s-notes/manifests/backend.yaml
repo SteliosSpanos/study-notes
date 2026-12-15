@@ -29,6 +29,13 @@
 #      traffic to container targetPort: 8001 on ready Pods with app: backend.
 #    - Use `kubectl port-forward` for temporary local host access, or Ingress /
 #      node port mappings for external access.
+#
+# 6. Ingress ("backend-ingress") -> Service ("backend"):
+#    - Routes external HTTP/HTTPS requests (by host and path) through an
+#      Ingress controller (such as Traefik in k3d) to internal Services.
+#    - Must live in the same namespace as the target Service ("backend").
+#    - Use `kubectl port-forward` for quick local host testing if port 80 on
+#      the k3d loadbalancer was not mapped to the host at cluster creation.
 
 apiVersion: v1
 kind: LimitRange
@@ -169,6 +176,7 @@ spec:
 
 
 ---
+# Service connects, Ingress directs
 apiVersion: v1 
 kind: Service # Exposes a set of Pods behind a stable virtual IP and internal DNS name
 metadata:
@@ -181,3 +189,21 @@ spec:
     - port: 80 # Port exposed on the Service's ClusterIP (client connects here)
       targetPort: 8001 # Port forwarded to on the target Pod's container
 
+---
+apiVersion: networking.k8s.io/v1 
+kind: Ingress # HTTP/HTTPS rules directing external traffic to backend Services
+metadata:
+  name: backend-ingress # Must be in same namespace as backend Service 
+spec:
+  ingressClassName: traefik 
+  rules:
+    - host: backend.local # Matches HTTP Host header 'backend.local'
+      http:
+        paths:
+          - path: / # Matches requests starting at '/'
+            pathType: Prefix # Prefix matching rule for paths under '/'
+            backend:
+              service:
+                name: backend # Target Service in the same namespace
+                port:
+                  number: 80 # Target Service port (which forwards to Pod target port 8001);

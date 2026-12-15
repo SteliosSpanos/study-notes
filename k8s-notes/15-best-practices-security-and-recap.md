@@ -56,7 +56,7 @@
 9. How does a Horizontal Pod Autoscaler work?
 10. What are NetworkPolicies?
 
-> **Extra tip:** questions 6 and 9 aren't covered earlier. A **StatefulSet** gives each Pod a stable name and its own storage (databases). A **HorizontalPodAutoscaler** changes the replica count based on metrics such as CPU usage, and needs resource requests and metrics-server.
+> **Extra tip:** questions 6 and 9 aren't covered earlier. A **StatefulSet** gives each Pod a stable name and its own storage (databases); see Section 8, and Section 6 for the headless Service it uses. A **HorizontalPodAutoscaler** changes the replica count based on metrics such as CPU usage, and needs resource requests and metrics-server.
 
 ## Key Takeaways
 - Kubernetes helps you run, scale and manage containerized applications.

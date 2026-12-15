@@ -55,6 +55,39 @@ spec:
 
 > **k3d:** the default StorageClass is **`local-path`**, not `standard`, so this PVC stays `Pending`. Use `storageClassName: local-path` or remove the line. A `local-path` PVC also stays `Pending` until a Pod uses it, and its data lives on one node.
 
+> **Extra tip:** a **StatefulSet** is like a Deployment for apps that need identity and their own disk (databases, Kafka). Pods get stable ordered names (`db-0`, `db-1`), start and stop in order, and each gets its own PVC from `volumeClaimTemplates` that stays attached when the Pod is recreated. It needs a headless Service (see Section 6) set in `serviceName`.
+> ```yaml
+> apiVersion: apps/v1
+> kind: StatefulSet
+> metadata:
+>   name: db
+> spec:
+>   serviceName: db-headless
+>   replicas: 3
+>   selector:
+>     matchLabels:
+>       app: db
+>   template:
+>     metadata:
+>       labels:
+>         app: db
+>     spec:
+>       containers:
+>         - name: postgres
+>           image: postgres:16
+>           volumeMounts:
+>             - name: data
+>               mountPath: /var/lib/postgresql/data
+>   volumeClaimTemplates:
+>     - metadata:
+>         name: data
+>       spec:
+>         accessModes: ["ReadWriteOnce"]
+>         resources:
+>           requests:
+>             storage: 1Gi
+> ```
+
 ## Useful Commands
 ```bash
 kubectl get pv                    # list persistent volumes

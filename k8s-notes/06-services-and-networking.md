@@ -99,6 +99,20 @@ kubectl get pods -l app=backend       # pods with label
 
 > **Extra tip:** the Endpoints API is deprecated since Kubernetes 1.33; `kubectl get endpointslices` is the replacement. An empty list usually means the selector doesn't match any Pod labels.
 
+> **Extra tip:** a **headless Service** sets `clusterIP: None`. It gets no virtual IP and no load balancing; DNS returns the IPs of the individual Pods instead. Used with StatefulSets so each Pod gets a stable DNS name such as `db-0.db-headless.default.svc.cluster.local`.
+> ```yaml
+> apiVersion: v1
+> kind: Service
+> metadata:
+>   name: db-headless
+> spec:
+>   clusterIP: None
+>   selector:
+>     app: db
+>   ports:
+>     - port: 5432
+> ```
+
 > **k3d:** node ports aren't reachable from your machine unless mapped when the cluster is created:
 > ```bash
 > k3d cluster create -a 2 \
